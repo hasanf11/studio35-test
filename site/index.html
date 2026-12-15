@@ -149,6 +149,24 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
 .hot span{position:absolute;left:46px;top:10px;white-space:nowrap;font-size:14px;color:#fff;background:rgba(10,24,26,.8);padding:3px 10px;border-radius:4px}
 @media (prefers-reduced-motion:no-preference){.hot::before{animation:pulse 2.2s infinite}}
 @keyframes pulse{50%{box-shadow:0 0 0 13px rgba(255,255,255,0)}}
+/* concept tower (from the Project Twelve demo) */
+#tower{border-top:1px solid var(--line)}
+#tower .tag{display:inline-block;background:var(--accent);color:#0b1a1c;font-size:13px;font-weight:500;padding:3px 10px;border-radius:999px;margin-bottom:14px}
+.tw{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(16px,2.4vw,28px);margin-top:40px}
+.tw .frame{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;min-height:560px;background:#0e1a1c}
+.tw .frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tw .side{display:flex;flex-direction:column;gap:18px}
+.tw video{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#0e1a1c;display:block}
+.tw .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tw .facts b{display:block;font-size:30px;font-weight:300;color:var(--ink)}.tw .facts span{font-size:13px;color:var(--soft)}
+.tw .go{display:flex;flex-wrap:wrap;gap:10px}
+.tw .go a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--accent);color:var(--ink);font-size:15px}
+.tw .go a.main{background:var(--accent);color:#0b1a1c}
+.twg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.6vw,18px);margin-top:clamp(16px,2.4vw,28px)}
+.twg figure{margin:0}.twg img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;display:block}
+.twg figcaption{font-size:14px;color:var(--soft);margin-top:8px}
+@media (max-width:900px){.tw{grid-template-columns:1fr}.tw .frame{min-height:0;height:72svh}}
+@media (max-width:600px){.twg{grid-template-columns:1fr}.tw .facts b{font-size:24px}}
 .hot.flip span{left:auto;right:46px}
 @media (max-width:600px){
   #home .mark{width:64px;height:auto;margin-bottom:14px}
@@ -193,7 +211,7 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
 
 <nav id="nav"><div class="wrap">
   <a class="logo" href="#home"><img src="img/mark.webp" alt="" width="38" height="38">STUDIO 35</a>
-  <div class="links"><a href="#work" data-t="work">Projects</a><a href="#services" data-t="services">Services</a><a href="#build" data-t="process">Plan to place</a><a href="#numbers" data-t="about">About</a><a href="#contact" data-t="contact">Contact</a></div>
+  <div class="links"><a href="#work" data-t="work">Projects</a><a href="#services" data-t="services">Services</a><a href="#build" data-t="process">Plan to place</a><a href="#tower" data-t="tower">3D tower</a><a href="#numbers" data-t="about">About</a><a href="#contact" data-t="contact">Contact</a></div>
   <button id="lang" aria-label="Switch language">عربي</button>
 </div></nav>
 
@@ -281,6 +299,27 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
   <p class="note">Two renders stand in here; the real slider pairs a render with a photo of the built space.</p>
 </div></section>
 
+<section id="tower"><div class="wrap">
+  <span class="tag" data-t="tw-tag">Concept demo</span>
+  <h2 class="reveal" data-t="h-tower">A tower you can walk into</h2>
+  <p class="lede" data-t="tw-lede">The same workflow at high-rise scale: a twelve-storey residential tower modelled in Blender and explorable in the browser. Turn it, pick a floor to see its homes, then take the walkthrough. This is a demonstration model, not a Studio 35 project.</p>
+  <div class="tw">
+    <div class="frame"><iframe src="tower/viewer.html" title="Interactive 3D model of a twelve-storey tower" loading="lazy"></iframe></div>
+    <div class="side">
+      <video id="twFilm" data-src="tower/media/hero.mp4" poster="tower/img/hero_poster.webp" muted loop playsinline preload="none" aria-label="The tower at golden hour"></video>
+      <div class="facts"><div><b>12</b><span>floors</span></div><div><b>86</b><span>homes</span></div><div><b>51 m</b><span>to the crown</span></div></div>
+      <div class="go"><a class="main" href="tower/story.html">Scroll from plan to home</a><a href="#" id="twWalk">Play the living-room film</a></div>
+      <video id="twLiving" src="tower/media/living.mp4" poster="tower/img/living.webp" controls muted playsinline preload="none" hidden></video>
+    </div>
+  </div>
+  <div class="twg">
+    <figure><img src="tower/img/exterior.webp" alt="The tower from the street at golden hour" loading="lazy" decoding="async"><figcaption>The tower from the street</figcaption></figure>
+    <figure><img src="tower/img/living.webp" alt="Open-plan living room with oak floor and walnut island" loading="lazy" decoding="async"><figcaption>Living, kitchen and dining</figcaption></figure>
+    <figure><img src="tower/img/bedroom.webp" alt="Bedroom with a curved corner window" loading="lazy" decoding="async"><figcaption>Bedroom corner window, 7th floor</figcaption></figure>
+  </div>
+  <p class="note">Images and film are AI impressions made from the Blender model's own cameras.</p>
+</div></section>
+
 <section id="services" class="band"><div class="wrap">
   <h2 class="reveal" data-t="h-services">Four disciplines, one hand</h2>
   <div class="svc reveal">
@@ -314,6 +353,15 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
   load(slides[0]); addEventListener('load', () => load(slides[1]));
   const show = () => { load(slides[s]); load(slides[(s + 1) % slides.length]); slides.forEach((el, i) => { el.classList.toggle('on', i === s); if (i === s) { el.style.animation = 'none'; el.offsetHeight; el.style.animation = ''; } }); s = (s + 1) % slides.length; };
   show(); setInterval(show, 6000);
+
+  // concept tower: the looping film starts only when it is on screen
+  const twFilm = document.getElementById('twFilm');
+  new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) { if (!twFilm.src) twFilm.src = twFilm.dataset.src; twFilm.play().catch(() => {}); } else twFilm.pause();
+  }), { rootMargin: '200px 0px' }).observe(twFilm);
+  document.getElementById('twWalk').addEventListener('click', (e) => {
+    e.preventDefault(); const v = document.getElementById('twLiving'); v.hidden = false; v.play().catch(() => {}); e.currentTarget.remove();
+  });
 
   const nav = document.getElementById('nav');
   addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > innerHeight * .8), { passive: true });
@@ -429,7 +477,8 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
     role: 'دايانا حمد، مهندسة معمارية. تصميم داخلي وعمارة وتنسيق حدائق وإدارة مشاريع، من دبي إلى العالم.', scroll: 'مرّر',
     'h-numbers': 'أعمال حول العالم', years: 'عامًا من الممارسة', projects: 'مشروعًا', countries: 'دول',
     'h-work': 'أعمال مختارة', 'h-plan': 'من الخط الأول إلى المكان المكتمل', 'h-compare': 'التصميم والواقع',
-    'h-services': 'أربعة تخصصات بيد واحدة', 'h-contact': 'لنتحدث.' };
+    'h-services': 'أربعة تخصصات بيد واحدة', tower: 'برج ثلاثي الأبعاد', 'tw-tag': 'نموذج توضيحي', 'h-tower': 'برج يمكنك الدخول إليه',
+    'tw-lede': 'سير العمل نفسه على مستوى الأبراج: برج سكني من اثني عشر طابقًا صُمم في Blender ويمكن استكشافه في المتصفح. أدره، واختر طابقًا لترى وحداته، ثم خذ جولة داخله. هذا نموذج توضيحي وليس مشروعًا من مشاريع ستوديو 35.', 'h-contact': 'لنتحدث.' };
   const EN = {}; document.querySelectorAll('[data-t]').forEach((el) => EN[el.dataset.t] = el.textContent);
   const lang = document.getElementById('lang'); let ar = false;
   lang.addEventListener('click', () => {

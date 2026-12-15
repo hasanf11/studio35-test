@@ -28,4 +28,5 @@ for f in os.listdir('src'):
     if f.endswith('.webp'): shutil.copy('src/' + f, 'pub/src/' + f)
 for d in ('t', 'm'):
     for f in os.listdir('src/' + d): shutil.copy(f'src/{d}/{f}', f'pub/src/{d}/{f}')
+shutil.rmtree('pub/tower', ignore_errors=True); shutil.copytree('tower', 'pub/tower')
 print('built', sorted(os.listdir('pub')))

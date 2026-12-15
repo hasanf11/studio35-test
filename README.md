@@ -13,6 +13,9 @@
 - `source/countries.json` (light world outlines) and `source/detail.json` (full-detail outline of each country with projects),
   both made by `make_map.py`. Add a country's ISO number there when she has a project in a new country.
 - `source/villa.json`: the 3D villa, a GLB packed as base64. It only downloads once the visitor nears the build section.
+- `source/tower/`: the concept tower from the Project Twelve demo, restyled for Studio 35: `viewer.html` (turn the tower,
+  click a floor, walk through a unit), `story.html` (scroll from floor plan to finished rooms), the packed models,
+  AI images and two short films. It is labelled on the site as a demonstration model, not a Studio 35 project.
 - `blender/villa.blend`: the stand-in villa. `vh.py` holds the helpers used to build it, `tex/` the textures,
   `villa.glb` the export, and the two PNGs are Cycles previews.
 
