@@ -8,7 +8,11 @@
 - `source/build.py`: fills the template and writes the pages. Run `python build.py` inside `source/`;
   it writes to `source/pub/`.
 - `source/src/`: Dayana's renders, unedited.
-- `source/img/logo.png`, `source/countries.json` (world map outlines), `source/villa.json` (the 3D villa, a GLB packed as base64).
+- `source/img/`: the logo (`logo.webp`), the square mark for the menu bar (`mark.webp`) and the browser icons.
+- `source/src/`: her original JPGs, with WebP versions at 1600 px, 1000 px (`m/`, phones) and 560 px (`t/`, thumbnails).
+- `source/countries.json` (light world outlines) and `source/detail.json` (full-detail outline of each country with projects),
+  both made by `make_map.py`. Add a country's ISO number there when she has a project in a new country.
+- `source/villa.json`: the 3D villa, a GLB packed as base64. It only downloads once the visitor nears the build section.
 - `blender/villa.blend`: the stand-in villa. `vh.py` holds the helpers used to build it, `tex/` the textures,
   `villa.glb` the export, and the two PNGs are Cycles previews.
 
