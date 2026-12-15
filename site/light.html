@@ -142,6 +142,15 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
 #photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none}
 #tag{position:absolute;inset-inline-end:16px;bottom:16px;font-size:13px;color:#fff;background:rgba(0,0,0,.45);padding:5px 12px;border-radius:999px;opacity:0;transition:opacity .3s}
 #bar{position:absolute;left:0;top:0;height:2px;background:var(--accent);width:0}
+#splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;align-content:center;gap:26px;background:var(--bg);transition:opacity .8s ease,visibility .8s}
+#splash.done{opacity:0;visibility:hidden}
+#splash img{width:96px;height:auto;animation:breathe 2.4s ease-in-out infinite}
+#splash .track{width:160px;height:2px;background:var(--line);border-radius:2px;overflow:hidden}
+#splash .fill{height:100%;width:0;background:var(--accent);transition:width .5s ease}
+#splash p{margin:0;font:300 13px Jost,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:var(--soft)}
+@keyframes breathe{50%{opacity:.6;transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){#splash img{animation:none}}
+html.loading,html.loading body{overflow:hidden}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
 #scroller{position:relative;height:1200vh;margin-top:-100svh}
 .scard{position:absolute;left:clamp(16px,4vw,48px);width:min(430px,calc(100% - 32px));background:rgba(10,24,26,.82);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:6px;padding:22px 24px}
@@ -211,6 +220,24 @@ footer{padding:28px 0 40px;color:var(--soft);font-size:13px;border-top:1px solid
 </script>
 </head>
 <body>
+<div id="splash" role="status" aria-live="polite"><img src="img/logo.webp" alt="Studio 35 by Dayana Hamad" width="360" height="469"><div class="track"><div class="fill"></div></div><p>Loading</p></div>
+<script>
+// loading screen: stays until the page, fonts, first photo and the 3D villa are ready (at most 12 s)
+(() => {
+  const root = document.documentElement; root.classList.add('loading');
+  const sp = document.getElementById('splash'), fill = sp.querySelector('.fill');
+  const first = new Image(); first.src = (innerWidth <= 900 ? 'src/m/' : 'src/') + 'r01.webp';
+  const jobs = [
+    new Promise((ok) => document.readyState === 'complete' ? ok() : addEventListener('load', ok)),
+    new Promise((ok) => document.fonts ? document.fonts.ready.then(ok, ok) : ok()),
+    first.decode ? first.decode().catch(() => {}) : new Promise((ok) => { first.onload = first.onerror = ok; }),
+    new Promise((ok) => addEventListener('villa-ready', ok, { once: true })),
+  ];
+  let n = 0; jobs.forEach((j) => j.then(() => fill.style.width = (++n / jobs.length * 100) + '%'));
+  const finish = () => { if (sp.classList.contains('done')) return; fill.style.width = '100%'; sp.classList.add('done'); root.classList.remove('loading'); setTimeout(() => sp.remove(), 900); };
+  Promise.all(jobs).then(() => setTimeout(finish, 300)); setTimeout(finish, 12000);
+})();
+</script>
 
 <nav id="nav"><div class="wrap">
   <a class="logo" href="#home"><img src="img/mark.webp" alt="" width="38" height="38">STUDIO 35</a>
@@ -528,11 +555,7 @@ sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalB
 const warm = [[-7, 3, -5], [7, 3, -7], [8, 3, 5], [-3, 0.3, 5.5]].map(([x, y, z]) => { const l = new THREE.PointLight(0xffc98a, 0, 18, 1.6); l.position.set(x, y, z); scene.add(l); return l; });
 
 // ---------- the stand-in villa, modelled in Blender (blender/villa.blend), packed as villa.json ----------
-await new Promise((go) => {
-  const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '60% 0px' });
-  io.observe(document.getElementById('build'));
-  const idle = () => setTimeout(go, 3000); document.readyState === 'complete' ? idle() : addEventListener('load', idle);
-});
+// loaded straight away: the loading screen waits for it
 const { glb } = await (await fetch('villa.json')).json();
 const gltf = await new Promise((ok, no) => new GLTFLoader().parse(Uint8Array.from(atob(glb), (c) => c.charCodeAt(0)).buffer, '', ok, no));
 const model = gltf.scene; scene.add(model);
@@ -659,6 +682,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
+dispatchEvent(new Event('villa-ready'));
 </script>
 </body>
 </html>
