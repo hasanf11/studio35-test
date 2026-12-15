@@ -542,8 +542,9 @@ const grid = new THREE.GridHelper(40, 40, 0x528086, 0x1f3a3d); grid.material.tra
 // ---------- camera stops (the photo stops show Dayana's renders) ----------
 const P = (pos, tgt, fov = 50) => ({ pos: new THREE.Vector3(...pos), tgt: new THREE.Vector3(...tgt), fov });
 const POSE = {
-  plan: P([0, 46, 3], [0, 0, -1], 42), rise: P([-30, 22, 30], [0, 1.5, -1], 42), built: P([-24, 9, 27], [0, 2.5, -1], 45),
-  court: P([-3, 1.7, 17], [-2, 2.4, -2], 55), living: P([0, 1.6, -2.5], [-7, 1.3, -6], 60), dining: P([6, 1.6, -1.5], [9, 1.3, -9], 60),
+  plan: P([1, 50, 3], [1, 0, -1], 42), rise: P([32, 24, 34], [1, 1.5, -1], 42), built: P([34, 11, 24], [2, 2, -2], 45),
+  // the three photo cameras were matched to her renders in Blender (blender/match.py, build2.py MATCH)
+  court: P([20, 1.7, 0], [-10, 1.7, -.5], 45), living: P([9.65, 1.45, -4.65], [9.65, 1.2, -11.7], 50), dining: P([4, 1.55, -7.2], [-9.5, 1.55, -7.8], 55),
 };
 const KEYS = [[0,'plan'],[.1,'plan'],[.24,'rise'],[.32,'rise'],[.44,'built'],[.5,'built'],[.58,'court'],[.67,'court'],[.74,'living'],[.82,'living'],[.88,'dining'],[1,'dining']];
 const STOPS = [
@@ -575,6 +576,7 @@ function placeHots() { // map image % to screen px under object-fit: cover
   }
 }
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; placeHots(); }
+const baseAspect = () => stage.clientWidth / stage.clientHeight;
 new ResizeObserver(resize).observe(stage); resize();
 document.getElementById('load').remove();
 // thumbnails in the story cards open the same viewer
@@ -593,12 +595,20 @@ function frame() {
   const [p0, k0] = KEYS[i - 1], [p1, k1] = KEYS[i], t = ss(p0, p1, p), A = POSE[k0], B = POSE[k1];
   camera.position.lerpVectors(A.pos, B.pos, t); tgt.lerpVectors(A.tgt, B.tgt, t);
   camera.fov = A.fov + (B.fov - A.fov) * t;
-  if (camera.aspect < 1.2) {
-    const ext = 1 - ss(.5, .58, p), k = Math.min(2.1, 1.15 / camera.aspect);
+  const asp = baseAspect();
+  if (asp < 1.2) {
+    const ext = 1 - ss(.5, .58, p), k = Math.min(2.1, 1.15 / asp);
     camera.position.sub(tgt).multiplyScalar(1 + (k - 1) * ext).add(tgt);
     camera.fov = Math.min(84, camera.fov * (1 + .4 * (1 - ext)));
   }
-  camera.lookAt(tgt); camera.updateProjectionMatrix();
+  camera.lookAt(tgt);
+  // at the photo stops, frame the 3D exactly like the cover-cropped render (16:9 image, crop centred on cx)
+  const w = stage.clientWidth, h = stage.clientHeight, wv = ss(.5, .58, p);
+  const near = STOPS.reduce((b, s) => Math.abs(p - (s.a + s.b) / 2) < Math.abs(p - (b.a + b.b) / 2) ? s : b);
+  const iw = Math.max(w, h * IMG_ASPECT), ih = iw / IMG_ASPECT, fw = w + (iw - w) * wv, fh = h + (ih - h) * wv;
+  camera.aspect = fw / fh;
+  camera.setViewOffset(fw, fh, (fw - w) * (near.cx ?? 50) / 100, (fh - h) / 2, w, h);
+  camera.updateProjectionMatrix();
 
   // 1 plan draws, 2 walls rise
   walls.forEach((w, n) => { w.scale.x = Math.max(.001, ss(.015 + n * .006, .045 + n * .006, p)); w.scale.y = Math.max(.012, ss(.12 + n * .007, .2 + n * .007, p)); });
