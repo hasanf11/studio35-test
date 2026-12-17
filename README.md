@@ -1,29 +1,55 @@
-# Studio 35 by Dayana Hamad · website prototype
+# Studio 35 · website v2
 
-## What's here
-- `site/`: the finished site, ready to host. Open `index.html` (dark) or `light.html` (light).
-  It must be served over http (for example `python -m http.server` inside `site/`), not opened as a file,
-  because it loads `villa.json` and `countries.json`.
-- `source/template.html`: the single source page. Colours and map settings are `{{PLACEHOLDERS}}`.
-- `source/build.py`: fills the template and writes the pages. Run `python build.py` inside `source/`;
-  it writes to `source/pub/`.
-- `source/src/`: Dayana's renders, unedited.
-- `source/img/`: the logo (`logo.webp`), the square mark for the menu bar (`mark.webp`) and the browser icons.
-- `source/src/`: her original JPGs, with WebP versions at 1600 px, 1000 px (`m/`, phones) and 560 px (`t/`, thumbnails).
-- `source/countries.json` (light world outlines) and `source/detail.json` (full-detail outline of each country with projects),
-  both made by `make_map.py`. Add a country's ISO number there when she has a project in a new country.
-- `source/villa.json`: the 3D villa, a GLB packed as base64. It only downloads once the visitor nears the build section.
-- `source/tower/`: the concept tower from the Project Twelve demo, restyled for Studio 35: `viewer.html` (turn the tower,
-  click a floor, walk through a unit), `story.html` (scroll from floor plan to finished rooms), the packed models,
-  AI images and two short films. It is labelled on the site as a demonstration model, not a Studio 35 project.
-- `blender/villa.blend`: the stand-in villa. `vh.py` holds the helpers used to build it, `tex/` the textures,
-  `villa.glb` the export, and the two PNGs are Cycles previews.
+The new site for Studio 35 (Dayana Hamad, architecture and interiors, UAE and Lebanon). It is built from scratch with React 19, TypeScript, Vite, Tailwind CSS 4, GSAP ScrollTrigger, Lenis smooth scroll, three.js and the cobe globe, plus a few React Bits components.
 
-## Updating
-- Projects, countries and pins: edit `PROJECTS` in `template.html`.
-- 3D villa: edit `villa.blend`, export selected meshes and empties as GLB (+Y up), then pack it:
-  `python -c "import base64,json;json.dump({'glb':base64.b64encode(open('villa.glb','rb').read()).decode()},open('villa.json','w'))"`
-  The page finds parts by name: `V_Wall_*`, `V_Glass_*`, `V_Slab_*`, `V_Roof_0/1`, `V_Furn_*`, `V_Palm_*`, `V_Extra_*`,
-  `V_Deck`, `V_Ground`, `V_Coping`, `V_Water`, and materials `Plaster`, `RoofSlab`, `Water`.
+The first version of the site is still on the `main` branch. This branch, `v2-react`, holds the new site.
 
-Libraries load from CDNs: three.js 0.170, Leaflet 1.9.4, topojson-client.
+## Run it
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # writes dist/
+npm run preview  # serves dist/
+```
+
+## Pages
+
+Home, Projects (with a category filter), a page for each project, Studio (bio, career timeline, globe), Services and process, Archive, Press and awards, Contact (sends a WhatsApp message), and 404. The site has English and Arabic (right to left) and dark and light themes.
+
+## Signature features
+
+- Loading screen that draws the 35 logo and the signature while the first images load
+- Hero with a slow crossfade between Dayana's day and dusk renders
+- **Plan to building**: a scroll scene built from her real Rashidiya Villa CAD plan. The plan draws itself, then the walls rise, materials come in, and it ends on the real render, day and then night (`src/components/PlanToBuilding.tsx`, data in `public/data/plan.json`)
+- **Plan to render**: pick a room on the plan and the plan opens into that room's render
+- Day and night switch on every paired view
+- Before and after slider (line drawing against the render)
+- Globe of the countries she has worked in, with arcs from Dubai and Beirut and a flat map mode
+- Figures, square metres, the career timeline, the archive, services, process and press
+- 360 tour viewer. It turns on once `public/img/pano/court-4096.webp` exists and is listed in the manifest
+- WhatsApp button and Instagram strip
+
+## Still to come from Dayana
+
+Values marked **Sample** on the site are placeholders until she confirms them.
+
+| What | Where to change it |
+|---|---|
+| WhatsApp number, Instagram link, email | `src/site.ts` |
+| Project city, year, built area, plot, status | `src/data/projects.ts` |
+| Countries and project counts for the globe | `src/data/content.ts` (`COUNTRIES`) |
+| Years and figures, career timeline, press and awards | `src/data/content.ts` |
+| 360 panorama exported from Enscape (equirectangular, 2:1) | `public/img/pano/` |
+| SketchUp model exported as GLB or DAE | for the 3D scene |
+| Hero video, if she wants one | `src/components/Hero.tsx` |
+
+Set `showSampleTags: false` in `src/site.ts` once every value is real.
+
+## Adding images
+
+The renders are stored as WebP at 640, 1280, 1920 and 2560 px wide, with a tiny blurred preview, in `public/img/<group>/<name>-<width>.webp`. They are listed in `src/data/manifest.json`. A picture that is not in the manifest is left out of the site automatically.
+
+## Hosting
+
+This is a static site, so any static host works (Netlify, Cloudflare Pages, Vercel). `public/_redirects` and `vercel.json` send every route to `index.html`, so links to inner pages work. Keep the domain where it is registered and point its DNS records at the host.
