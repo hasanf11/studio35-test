@@ -720,5 +720,16 @@
 2560
 ],
 "lqip": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACQAwCdASoYAA4APtE4sFMoIiWjmAEAGglnAABTt/w509WWTDEAAP7fYhrzZKYQbDL7Pt2gjG9OPLTYChmO2G1DKtuvCaIFAAA="
+},
+"exterior-day/v5": {
+"w": 3840,
+"h": 2160,
+"sizes": [
+640,
+1280,
+1920,
+2560
+],
+"lqip": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAACwAwCdASoYAA4APtFUo0uoJKMhsAgBABoJQBdgA0MNdGbNcbKfAAD9uiGx1AvXi48V5HO3jR+dheyFc/dGKaCzraVmyJD5HOxJ/SJYWwiyIbcMsJMxCSenBnsE0N8xSl1YAA=="
 }
 }
