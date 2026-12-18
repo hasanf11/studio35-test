@@ -30,7 +30,19 @@ const STEPS: { at: number; n: string; title: Txt; body: Txt }[] = [
   { at: 0.74, n: '04', title: { en: 'The finished design', ar: 'التصميم النهائي' }, body: { en: 'And the villa as Dayana rendered it, by day and into the evening.', ar: 'والفيلا كما صوّرتها دايانا، نهارًا وحتى المساء.' } },
 ]
 
-type Key = { p: number; pos: [number, number, number]; tgt: [number, number, number] }
+type V3 = [number, number, number]
+type Key = { p: number; pos: V3; tgt: V3; fov?: number; up?: V3 }
+
+// Dayana's own camera for her aerial renders (V11 by day, N1 at night): Enscape scene 11 in her
+// SketchUp model. Its eye and target were moved onto this drawing in Blender, without rendering:
+// the model's walls were sliced at 1 m and fitted onto her DWG wall lines (median error 5 cm).
+// Units are metres in this scene: x and z centred on the plan, y up.
+const V11 = { eye: [31.949, 12.4, 27.262] as V3, tgt: [27.801, 9.352, 24.367] as V3, up: [-0.423, 0.856, -0.295] as V3, vfov: 62.165, aspect: 16 / 9 }
+/** Vertical field of view that shows exactly what CSS object-fit: cover shows of her picture. */
+const coverFov = (aspect: number) => {
+  const t = Math.tan((V11.vfov * Math.PI) / 360)
+  return aspect > V11.aspect ? (360 / Math.PI) * Math.atan((t * V11.aspect) / aspect) : V11.vfov
+}
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -246,12 +258,13 @@ export default function PlanToBuilding() {
           { p: 0, pos: [0, fit, 0.001], tgt: [0, 0, 0] },
           { p: 0.24, pos: [0, fit * 0.98, 0.001], tgt: [0, 0, 0] },
           { p: 0.48, pos: [-34 * far, 30 * far, 40 * far], tgt: [0, 0, -1] },
-          { p: 0.72, pos: [40 * far, 24 * far, 36 * far], tgt: [-3, 0, -4] },
-          { p: 1, pos: [36 * far, 20 * far, 40 * far], tgt: [-4, 1, -5] },
+          // lands on her camera before her render fades in, and holds there
+          { p: 0.72, pos: V11.eye, tgt: V11.tgt, fov: coverFov(aspect), up: V11.up },
+          { p: 1, pos: V11.eye, tgt: V11.tgt, fov: coverFov(aspect), up: V11.up },
         ]
       }
       let K = keys(1)
-      const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), t0 = new THREE.Vector3(), t1 = new THREE.Vector3()
+      const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), t0 = new THREE.Vector3(), t1 = new THREE.Vector3(), u0 = new THREE.Vector3(), u1 = new THREE.Vector3()
       const resize = () => {
         const w = wrap.clientWidth, h = wrap.clientHeight
         renderer.setSize(w, h, false)
@@ -282,6 +295,10 @@ export default function PlanToBuilding() {
         const u = smooth(a.p, b.p, p)
         v0.fromArray(a.pos); v1.fromArray(b.pos); t0.fromArray(a.tgt); t1.fromArray(b.tgt)
         camera.position.lerpVectors(v0, v1, u)
+        u0.fromArray(a.up ?? [0, 1, 0]); u1.fromArray(b.up ?? [0, 1, 0])
+        camera.up.copy(u0.lerp(u1, u).normalize())
+        const fov = (a.fov ?? 34) + ((b.fov ?? 34) - (a.fov ?? 34)) * u
+        if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix() }
         camera.lookAt(t0.lerp(t1, u))
         renderer.render(scene, camera)
         if (dayImg.current) dayImg.current.style.opacity = String(smooth(0.74, 0.84, p))
