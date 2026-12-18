@@ -7,35 +7,39 @@ import { useLang, type Txt } from '../i18n'
 /*
   Rashidiya Villa, scroll-scrubbed.
   The frames are rendered in Blender from Dayana's own SketchUp model (geometry, materials and her
-  saved Enscape scene cameras). Act A rises out of the plan and lands on the exact camera of her
-  aerial render V11; act B walks in from the street through the gate and lands on the exact camera
-  of her pool court render V5. At both landings her real render is cross-faded in on the same
-  canvas with the same crop, so the switch happens in place.
+  saved Enscape scene cameras), colour-matched to her renders. Act A rises out of the plan as a white
+  model and lands on the exact camera of her aerial render V11; act B walks in from the street,
+  through the gate and the court, and lands on the exact camera of her pool court render V5. At both
+  landings her real render is cross-faded in on the same canvas with the same crop.
+
+  Playback: every frame is fetched once as a compressed blob, and only the frames around the scroll
+  position are decoded (off the main thread, with createImageBitmap). The two frames either side of
+  the exact position are blended, so the motion stays continuous at any scroll speed.
 */
 
-const FRAMES = 390
+const FRAMES = 450
 const ACT_A = 150
 const V11 = 'exterior-day/v11'
 const V5 = 'exterior-day/v5'
 
 // scroll progress -> what is on screen
 const T = {
-  aEnd: 0.34, // act A frames 1..150
-  in11: [0.355, 0.4], // her V11 fades in
-  out11: [0.445, 0.485], // and back out to the same Blender view
-  bStart: 0.485, // act B frames 151..390
-  bEnd: 0.925,
-  in5: [0.93, 0.965], // her V5 fades in and stays
+  aEnd: 0.3, // act A frames 1..150
+  in11: [0.315, 0.355], // her V11 fades in
+  out11: [0.395, 0.43], // and back out to the same Blender view
+  bStart: 0.43, // act B frames 151..450
+  bEnd: 0.93,
+  in5: [0.935, 0.97], // her V5 fades in and stays
 }
 
 const STEPS: { at: number; n: string; title: Txt; body: Txt }[] = [
   { at: 0, n: '01', title: { en: 'The site plan', ar: 'مخطط الموقع' }, body: { en: 'Rashidiya Villa seen from above: the pool court, the drive and the palm grove, from Dayana’s own model.', ar: 'فيلا الراشدية من الأعلى: فناء المسبح والممر وبستان النخيل، من نموذج دايانا نفسه.' } },
-  { at: 0.06, n: '02', title: { en: 'Walls rise', ar: 'ترتفع الجدران' }, body: { en: 'The villa lifts out of the plan from the gate inwards, wing by wing around the long pool.', ar: 'ترتفع الفيلا من المخطط بدءًا من البوابة، جناحًا بعد جناح حول المسبح الطويل.' } },
-  { at: 0.17, n: '03', title: { en: 'Palms and water', ar: 'النخيل والماء' }, body: { en: 'Rows of date palms, agave and grasses take their places as the camera sweeps down.', ar: 'صفوف النخيل والصبّار والأعشاب تأخذ أماكنها مع هبوط الكاميرا.' } },
-  { at: 0.36, n: '04', title: { en: 'Her render', ar: 'تصميمها النهائي' }, body: { en: 'Same camera, same frame: this is Dayana’s final render of the villa.', ar: 'الكاميرا نفسها والإطار نفسه: هذا هو تصميم دايانا النهائي للفيلا.' } },
-  { at: 0.49, n: '05', title: { en: 'Through the gate', ar: 'عبر البوابة' }, body: { en: 'Down to the street and in through the sliding gate, at eye height.', ar: 'نزولًا إلى الشارع والدخول من البوابة المنزلقة، على مستوى النظر.' } },
-  { at: 0.7, n: '06', title: { en: 'The pool court', ar: 'فناء المسبح' }, body: { en: 'Along the drive, between the palms and into the court with its arches and tiled carpets.', ar: 'على طول الممر، بين النخيل، وإلى الفناء بأقواسه وسجاده من البلاط.' } },
-  { at: 0.93, n: '07', title: { en: 'And as she drew it', ar: 'وكما صمّمته' }, body: { en: 'The walk ends exactly where Dayana stood for this view of the court.', ar: 'تنتهي الجولة حيث وقفت دايانا تمامًا لتصوّر هذا المشهد للفناء.' } },
+  { at: 0.05, n: '02', title: { en: 'Walls rise', ar: 'ترتفع الجدران' }, body: { en: 'The villa lifts out of the plan as a white model, from the gate inwards, wing by wing around the long pool.', ar: 'ترتفع الفيلا من المخطط كنموذج أبيض، بدءًا من البوابة، جناحًا بعد جناح حول المسبح الطويل.' } },
+  { at: 0.17, n: '03', title: { en: 'Materials and palms', ar: 'المواد والنخيل' }, body: { en: 'Her materials, the date palms and the planting arrive as the camera sweeps down.', ar: 'تظهر موادها والنخيل والمزروعات مع هبوط الكاميرا.' } },
+  { at: 0.32, n: '04', title: { en: 'Her render', ar: 'تصميمها النهائي' }, body: { en: 'Same camera, same frame: this is Dayana’s final render of the villa.', ar: 'الكاميرا نفسها والإطار نفسه: هذا هو تصميم دايانا النهائي للفيلا.' } },
+  { at: 0.45, n: '05', title: { en: 'Through the gate', ar: 'عبر البوابة' }, body: { en: 'Down to the street and in through the sliding gate, at eye height.', ar: 'نزولًا إلى الشارع والدخول من البوابة المنزلقة، على مستوى النظر.' } },
+  { at: 0.74, n: '06', title: { en: 'The pool court', ar: 'فناء المسبح' }, body: { en: 'Up the drive, between the palm and the hedge, into the court with its arches and tiled carpets.', ar: 'على طول الممر، بين النخلة والسياج، إلى الفناء بأقواسه وسجاده من البلاط.' } },
+  { at: 0.935, n: '07', title: { en: 'And as she drew it', ar: 'وكما صمّمته' }, body: { en: 'The walk ends exactly where Dayana stood for this view of the court.', ar: 'تنتهي الجولة حيث وقفت دايانا تمامًا لتصوّر هذا المشهد للفناء.' } },
 ]
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -47,11 +51,23 @@ function timeline(p: number) {
   let f: number
   if (p <= T.aEnd) f = 1 + lin(0, T.aEnd, p) * (ACT_A - 1)
   else if (p < T.bStart) f = ACT_A
-  else f = ACT_A + 1 + lin(T.bStart, T.bEnd, p) * (FRAMES - ACT_A - 1)
+  else f = ACT_A + lin(T.bStart, T.bEnd, p) * (FRAMES - ACT_A)
   const v11 = smooth(T.in11[0], T.in11[1], p) * (1 - smooth(T.out11[0], T.out11[1], p))
   const v5 = smooth(T.in5[0], T.in5[1], p)
   return { f, v11, v5 }
 }
+
+/** Which rendition suits this screen. 'p' is a centred 720x1080 crop for portrait phones, with
+    every other frame (the player blends between the frames it has). */
+function pickSet() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const save = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+  if (w / h < 0.66) return { dir: '/seq/villa/p', cache: 16, stride: 2 }
+  if (save || w * dpr < 1300) return { dir: '/seq/villa/1024', cache: 22, stride: save ? 2 : 1 }
+  return { dir: '/seq/villa/1600', cache: 26, stride: 1 }
+}
+
+type Pic = ImageBitmap | HTMLImageElement
 
 export default function VillaFilm() {
   const { L, lang } = useLang()
@@ -60,108 +76,178 @@ export default function VillaFilm() {
   const bar = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(0)
   const [hers, setHers] = useState(false)
-  const [loaded, setLoaded] = useState(0)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
     const cv = canvas.current!
     const ctx = cv.getContext('2d', { alpha: false })!
-    const small = window.innerWidth < 900 || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-    const dir = small ? '/seq/villa/768' : '/seq/villa/1280'
-    const stepFrames = small ? 2 : 1 // phones get every other frame
-    const imgs: (HTMLImageElement | null)[] = new Array(FRAMES + 1).fill(null)
-    const ready: boolean[] = new Array(FRAMES + 1).fill(false)
-    const renders: Record<string, HTMLImageElement | null> = { [V11]: null, [V5]: null }
-    let disposed = false, started = false, count = 0
-    let progress = 0, shown = 0, raf = 0, drawn = ''
+    const set = pickSet()
+    const has = (i: number) => i >= 1 && i <= FRAMES && ((i - 1) % set.stride === 0 || i === ACT_A || i === FRAMES)
+    const below = (f: number) => { let i = Math.floor(f); while (i > 1 && !has(i)) i--; return Math.max(i, 1) }
+    const above = (f: number) => { let i = Math.ceil(f); while (i < FRAMES && !has(i)) i++; return Math.min(i, FRAMES) }
+    const blobs: (Blob | null)[] = new Array(FRAMES + 1).fill(null)
+    const bitmaps = new Map<number, ImageBitmap>()
+    const decoding = new Set<number>()
+    const renders: Record<string, Pic | null> = { [V11]: null, [V5]: null }
+    const ac = new AbortController()
+    let disposed = false, started = false, visible = false
+    let progress = 0, shown = 0, raf = 0, last = 0, drawn = '', dir = 1, stepNow = -1, hersNow = false
 
     const fit = () => {
       const r = cv.getBoundingClientRect()
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr)
+      ctx.imageSmoothingQuality = 'high'
       drawn = ''; kick()
     }
     // same maths as CSS object-fit: cover, centred, for every layer
-    const cover = (img: HTMLImageElement, alpha: number) => {
-      const W = cv.width, H = cv.height, iw = img.naturalWidth, ih = img.naturalHeight
-      const s = Math.max(W / iw, H / ih)
-      const w = iw * s, h = ih * s
+    const cover = (img: Pic, alpha: number) => {
+      const W = cv.width, H = cv.height
+      const iw = 'naturalWidth' in img ? img.naturalWidth : img.width
+      const ih = 'naturalHeight' in img ? img.naturalHeight : img.height
+      const s = Math.max(W / iw, H / ih), w = iw * s, h = ih * s
       ctx.globalAlpha = alpha
       ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h)
       ctx.globalAlpha = 1
     }
-    const nearest = (f: number) => {
-      const want = Math.round(f)
-      for (let d = 0; d < FRAMES; d++) {
-        if (want - d >= 1 && ready[want - d]) return want - d
-        if (want + d <= FRAMES && ready[want + d]) return want + d
-      }
-      return 0
-    }
-    const draw = () => {
-      raf = 0
-      shown += (progress - shown) * (reducedMotion() ? 1 : 0.2)
-      if (Math.abs(progress - shown) < 0.0002) shown = progress
-      const { f, v11, v5 } = timeline(shown)
-      const n = nearest(f)
-      const key = `${n}|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}`
-      if (key !== drawn && n) {
-        drawn = key
-        cover(imgs[n]!, 1)
-        if (v11 > 0.001 && renders[V11]) cover(renders[V11]!, v11)
-        if (v5 > 0.001 && renders[V5]) cover(renders[V5]!, v5)
-      }
-      setHers(v11 > 0.5 || v5 > 0.5)
-      if (bar.current) bar.current.style.transform = `scaleX(${shown})`
-      if (shown !== progress) raf = requestAnimationFrame(draw)
-    }
-    function kick() { if (!raf) raf = requestAnimationFrame(draw) }
 
-    const load = (i: number) => new Promise<void>((res) => {
-      if (imgs[i] || disposed) return res()
-      const im = new Image()
-      im.decoding = 'async'
-      imgs[i] = im
-      im.onload = () => { ready[i] = true; count++; if (count % 10 === 0 || i === 1) setLoaded(count); drawn = ''; kick(); res() }
-      im.onerror = () => res()
-      im.src = `${dir}/f${String(i).padStart(3, '0')}.webp`
-    })
+    // ---- decode window: keep the frames around the playhead as ImageBitmaps ----
+    const centre = () => timeline(shown).f
+    const decode = (i: number) => {
+      const b = blobs[i]
+      if (!b || bitmaps.has(i) || decoding.has(i) || disposed) return
+      decoding.add(i)
+      createImageBitmap(b).then((bm) => {
+        decoding.delete(i)
+        if (disposed) { bm.close(); return }
+        bitmaps.set(i, bm); evict(); drawn = ''; kick(); pump()
+      }, () => decoding.delete(i))
+    }
+    const evict = () => {
+      if (bitmaps.size <= set.cache) return
+      const c = centre()
+      const far = [...bitmaps.keys()].sort((a, b) => Math.abs(b - c) - Math.abs(a - c))
+      for (const k of far.slice(0, bitmaps.size - set.cache)) { bitmaps.get(k)!.close(); bitmaps.delete(k) }
+    }
+    const pump = () => {
+      if (disposed || decoding.size >= 3) return
+      const c = Math.round(centre())
+      // nearest first, leaning in the direction of travel
+      for (let d = 0; d < set.cache * 0.8 * set.stride && decoding.size < 3; d++) {
+        for (const k of dir > 0 ? [c + d, c - d] : [c - d, c + d]) {
+          if (has(k) && blobs[k] && !bitmaps.has(k)) decode(k)
+        }
+      }
+    }
+    const nearestDecoded = (f: number) => {
+      let best = 0, bd = 1e9
+      for (const k of bitmaps.keys()) { const d = Math.abs(k - f); if (d < bd) { bd = d; best = k } }
+      return best
+    }
+
+    const draw = (now: number) => {
+      raf = 0
+      const dt = last ? Math.min(now - last, 100) : 16
+      last = now
+      // light, frame-rate independent catch-up on top of the smooth scroll
+      const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / 55)
+      shown += (progress - shown) * k
+      if (Math.abs(progress - shown) < 0.00005) shown = progress
+      const { f, v11, v5 } = timeline(shown)
+      const f0 = below(f), f1 = above(f), a = f1 > f0 ? (f - f0) / (f1 - f0) : 0
+      const b0 = bitmaps.get(f0), b1 = bitmaps.get(f1)
+      let key: string
+      if (b0 && b1 && a > 0.02) key = `${f0}+${f1}:${a.toFixed(2)}`
+      else if (b0 || b1) key = `${b0 ? f0 : f1}`
+      else key = `n${nearestDecoded(f)}`
+      key += `|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}x${cv.height}`
+      if (key !== drawn) {
+        let ok = true
+        if (b0 && b1 && a > 0.02) { cover(b0, 1); cover(b1, a) }
+        else if (b0 || b1) cover((b0 || b1)!, 1)
+        else { const n = nearestDecoded(f); if (n) cover(bitmaps.get(n)!, 1); else ok = false }
+        if (ok) {
+          drawn = key
+          if (v11 > 0.002 && renders[V11]) cover(renders[V11]!, v11)
+          if (v5 > 0.002 && renders[V5]) cover(renders[V5]!, v5)
+        }
+      }
+      const h = v11 > 0.5 || v5 > 0.5
+      if (h !== hersNow) { hersNow = h; setHers(h) }
+      if (bar.current) bar.current.style.transform = `scaleX(${shown})`
+      pump()
+      if (shown !== progress) raf = requestAnimationFrame(draw)
+      else last = 0
+    }
+    function kick() { if (!raf && visible) raf = requestAnimationFrame(draw) }
+
+    // ---- fetching: the start, both landings and the end first, then evenly finer ----
+    const fetchFrame = async (i: number) => {
+      if (blobs[i] || disposed) return
+      try {
+        const r = await fetch(`${set.dir}/f${String(i).padStart(3, '0')}.webp`, { signal: ac.signal })
+        if (!r.ok) return
+        blobs[i] = await r.blob()
+        if (Math.abs(i - centre()) < set.cache * set.stride) pump()
+        if (i === 1) setReady(true)
+      } catch { /* aborted or offline */ }
+    }
     const loadRender = (key: string) => {
       const im = new Image(); im.decoding = 'async'
-      im.onload = () => { renders[key] = im; drawn = ''; kick() }
+      im.onload = async () => {
+        let p: Pic = im
+        try { p = await createImageBitmap(im) } catch { /* draw the element itself */ }
+        renders[key] = p; drawn = ''; kick()
+      }
       im.src = pick(key, Math.max(window.innerWidth, 640))
     }
-    // coarse to fine, a few at a time, so any scroll position has a close frame early
     const order: number[] = []
     const seen = new Set<number>()
-    for (const s of [32, 16, 8, 4, 2, 1]) for (let i = 1; i <= FRAMES; i += s) {
-      const j = Math.min(FRAMES, i)
-      if (j % stepFrames && j !== 1 && j !== FRAMES && j !== ACT_A && j !== ACT_A + 1) continue
-      if (!seen.has(j)) { seen.add(j); order.push(j) }
-    }
-    for (const j of [ACT_A, ACT_A + 1, FRAMES]) if (!seen.has(j)) order.splice(1, 0, j)
+    const add = (j: number) => { if (has(j) && !seen.has(j)) { seen.add(j); order.push(j) } }
+    for (let j = 1; j <= 24; j++) add(j)
+    for (const j of [ACT_A - 2, ACT_A - 1, ACT_A, ACT_A + 1, FRAMES - 1, FRAMES]) add(j)
+    for (const s of [16, 8, 4, 2, 1]) for (let i = 1; i <= FRAMES; i += s) add(i)
     const start = async () => {
       if (started) return
       started = true
-      await load(1)
       loadRender(V11); loadRender(V5)
-      let k = 0
-      const worker = async () => { while (k < order.length && !disposed) await load(order[k++]) }
-      await Promise.all([worker(), worker(), worker(), worker()])
+      let n = 0
+      const worker = async () => {
+        while (n < order.length && !disposed) {
+          // frames near the playhead jump the queue once the reader is inside the section
+          const c = Math.round(centre())
+          let pickI = -1
+          if (visible) for (let d = 0; d < 12 * set.stride && pickI < 0; d++) for (const j of [c + d, c - d]) if (has(j) && !blobs[j] && order.indexOf(j) >= n) { pickI = j; break }
+          if (pickI > 0) { order.splice(order.indexOf(pickI), 1); order.splice(n, 0, pickI) }
+          await fetchFrame(order[n++])
+        }
+      }
+      await Promise.all([worker(), worker(), worker(), worker(), worker()])
     }
 
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) start() }, { rootMargin: '200% 0px' })
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) start()
+    }, { rootMargin: '250% 0px' })
     io.observe(section.current!)
+    const vis = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) { drawn = ''; kick() } })
+    vis.observe(section.current!)
     const st = ScrollTrigger.create({
       trigger: section.current!, start: 'top top', end: 'bottom bottom',
       onUpdate: (self) => {
+        dir = self.progress >= progress ? 1 : -1
         progress = self.progress
-        setStep(STEPS.reduce((acc, x, i) => (progress >= x.at ? i : acc), 0))
+        const s = STEPS.reduce((acc, x, i) => (progress >= x.at ? i : acc), 0)
+        if (s !== stepNow) { stepNow = s; setStep(s) }
         kick()
       },
     })
     const ro = new ResizeObserver(fit); ro.observe(cv)
     fit()
-    return () => { disposed = true; io.disconnect(); st.kill(); ro.disconnect(); cancelAnimationFrame(raf) }
+    return () => {
+      disposed = true; ac.abort(); io.disconnect(); vis.disconnect(); st.kill(); ro.disconnect(); cancelAnimationFrame(raf)
+      for (const b of bitmaps.values()) b.close()
+      bitmaps.clear()
+    }
   }, [])
 
   useLayoutEffect(() => {
@@ -173,13 +259,16 @@ export default function VillaFilm() {
   }, [])
 
   return (
-    <section ref={section} className="relative h-[1000svh] bg-[#d9cfc2]" aria-label={lang === 'ar' ? 'من المخطط إلى المكان' : 'From plan to place'}>
+    <section ref={section} className="relative h-[1100svh] bg-[#d8d2c8]" aria-label={lang === 'ar' ? 'من المخطط إلى المكان' : 'From plan to place'}>
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden />
-        {loaded === 0 && <div className="absolute inset-0 grid place-items-center text-sm text-[#3b3a36]/70">{lang === 'ar' ? 'جارٍ التحميل…' : 'Loading the villa…'}</div>}
-        {/* legibility scrims */}
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(14,22,24,.62)_0%,rgba(14,22,24,.18)_38%,transparent_60%)] max-md:hidden rtl:bg-[linear-gradient(270deg,rgba(14,22,24,.62)_0%,rgba(14,22,24,.18)_38%,transparent_60%)]" />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(14,22,24,.55)_0%,transparent_24%,transparent_55%,rgba(14,22,24,.75)_100%)] md:hidden" />
+        <div className={clsx('pointer-events-none absolute inset-0 grid place-items-center bg-[#d8d2c8] text-sm text-[#3b3a36]/70 transition-opacity duration-700', ready ? 'opacity-0' : 'opacity-100')}>
+          {lang === 'ar' ? 'جارٍ التحميل…' : 'Loading the villa…'}
+        </div>
+        {/* soft vignette and legibility scrims */}
+        <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_180px_rgba(10,14,16,.28)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(14,22,24,.55)_0%,rgba(14,22,24,.14)_36%,transparent_58%)] max-md:hidden rtl:bg-[linear-gradient(270deg,rgba(14,22,24,.55)_0%,rgba(14,22,24,.14)_36%,transparent_58%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(14,22,24,.5)_0%,transparent_24%,transparent_55%,rgba(14,22,24,.72)_100%)] md:hidden" />
 
         <div className="vf-intro container-x pointer-events-none relative z-10 flex h-full flex-col justify-between py-24 text-[#f6f1e8] md:py-28">
           <div>

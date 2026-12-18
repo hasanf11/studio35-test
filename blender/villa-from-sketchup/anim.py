@@ -6,7 +6,7 @@ import bpy, sys, json, math
 from mathutils import Vector, Matrix, Quaternion
 argv = sys.argv[sys.argv.index('--') + 1:]
 pages = json.load(open(argv[0])); out_blend = argv[1]
-A, B = 150, 240
+A, B = 150, 300
 sc = bpy.context.scene
 sc.frame_start, sc.frame_end = 1, A + B
 sc.render.fps = 30
@@ -54,8 +54,9 @@ cam.rotation_mode = 'QUATERNION'
 # ---------- Act A camera: top-down plan -> scene 11 ----------
 _f = Q11 @ Vector((0, 0, -1)); heading = Vector((_f.x, _f.y, 0)).normalized()
 centre = Vector((22.5, 0.0, 0))
-top_eye = centre + Vector((0, 0, 78))
-top_q = look_quat(Vector((0, 0, -1)), heading)        # plan view, oriented like V11
+top_eye = centre + Vector((0, 0, 66))
+_ax = max([Vector((1, 0, 0)), Vector((-1, 0, 0)), Vector((0, 1, 0)), Vector((0, -1, 0))], key=lambda a: a.dot(heading))
+top_q = look_quat(Vector((0, 0, -1)), _ax)            # plan view, square to the plot
 mid = centre + Vector((22, -26, 55))
 pathA = [top_eye, mid, E11]
 for f in range(1, A + 1):
@@ -73,22 +74,23 @@ EYE = 1.62
 pathB = [E11,
          Vector((60.5, -9.5, 6.5)),
          Vector((56.5, -3.6, 2.6)),
-         Vector((52.0, -3.0, EYE)),      # on the street, facing the gate
+         Vector((52.0, -2.9, EYE)),      # on the street, facing the gate
          Vector((47.8, -3.0, EYE)),
-         Vector((43.2, -2.9, EYE)),      # through the gate
-         Vector((40.6, -1.2, EYE)),
-         Vector((39.9, 2.4, 1.58)),      # turn into the pool court (her scene 6 spot)
-         Vector((38.2, 3.0, 1.50)),      # between the palm and the hedge
-         Vector((35.5, 3.6, 1.40)),
-         Vector((33.4, 3.9, 1.26)),
-         Vector((31.4, 3.2, 1.12)),
+         Vector((43.2, -3.0, EYE)),      # through the gate
+         Vector((41.0, -2.3, EYE)),
+         Vector((40.2, 0.0, 1.70)),
+         Vector((39.8, 2.2, 1.66)),      # her scene 6 spot, looking into the court
+         Vector((38.4, 2.95, 1.60)),     # between the palm and the hedge
+         Vector((36.4, 3.6, 1.50)),
+         Vector((34.0, 4.3, 1.38)),
+         Vector((31.9, 3.6, 1.22)),
          E5]
-looks = [  # (frame fraction, look-at point) blended between
+looks = [  # (arc fraction, look-at point)
     (0.00, E11 + (Q11 @ Vector((0, 0, -10)))),
-    (0.20, Vector((45.2, -3.0, 1.6))),
-    (0.45, Vector((30.0, -2.6, 1.6))),
-    (0.62, Vector((36.0, 9.0, 1.5))),
-    (0.80, Vector((26.0, 5.0, 1.3))),
+    (0.45, Vector((45.2, -3.0, 1.7))),
+    (0.64, Vector((30.0, -1.0, 1.6))),
+    (0.74, Vector((30.0, 6.0, 1.5))),
+    (0.86, Vector((22.0, 9.0, 1.3))),
     (1.00, E5 + (Q5 @ Vector((0, 0, -10)))),
 ]
 def look_at_t(t):
@@ -96,23 +98,34 @@ def look_at_t(t):
         if t <= b:
             w = smooth((t - a) / (b - a)); return pa.lerp(pb, w)
     return looks[-1][1]
+# time -> arc fraction: fast in the air, walking pace on the ground
+_S = 400; _pts = [catmull(pathB, i / _S) for i in range(_S + 1)]
+_tt = [0.0]
+for i in range(_S):
+    ds = (_pts[i + 1] - _pts[i]).length; z = (_pts[i].z + _pts[i + 1].z) / 2
+    _tt.append(_tt[-1] + ds / (0.42 + 0.58 * min(max((z - 1.6) / 9.0, 0), 1)))
+_tt = [x / _tt[-1] for x in _tt]
+def arc_of_time(t):
+    for i in range(_S):
+        if _tt[i + 1] >= t:
+            w = (t - _tt[i]) / max(_tt[i + 1] - _tt[i], 1e-9); return (i + w) / _S
+    return 1.0
 qprev = Q11
 for k in range(1, B + 1):
     f = A + k
     t = k / B
-    u = ease(t) * 0.25 + t * 0.75                      # mostly constant walking pace, soft ends
+    te = ease(t) * 0.35 + t * 0.65                     # soft start and stop
+    u = arc_of_time(te)
     p = catmull(pathB, u)
     cam.location = p
     if k == B:
         q = Q5
     else:
         q = look_quat(look_at_t(u) - p)
-        # tiny walking sway, fades out near the ends
-        sway = math.sin(t * math.pi) ** 2
-        q = q @ Quaternion((0, 0, 1), 0.006 * sway * math.sin(f * 0.21))
-        # blend in the exact landing orientation over the last 12%
-        if t > 0.88:
-            q = q.slerp(Q5, smooth((t - 0.88) / 0.12))
+        sway = math.sin(t * math.pi) ** 2 * min(max((1.9 - p.z) * 3, 0), 1)   # only when walking
+        q = q @ Quaternion((0, 0, 1), 0.004 * sway * math.sin(f * 0.19))
+        if t > 0.90:
+            q = q.slerp(Q5, smooth((t - 0.90) / 0.10))
         if t < 0.08:
             q = Q11.slerp(q, smooth(t / 0.08))
     q.make_compatible(qprev); qprev = q
@@ -124,13 +137,23 @@ for fc in (cam.animation_data.action.fcurves if hasattr(cam.animation_data.actio
     for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
 
 # ---------- sliding gate ----------
+GATE0 = A + 1
+for k in range(1, B + 1):
+    sc.frame_set(A + k)
+    if cam.matrix_world.translation.x < 53.5:
+        GATE0 = A + k - 15; break
+for k in range(1, B + 1):
+    sc.frame_set(A + k)
+    if cam.matrix_world.translation.x < 45.5:
+        print('AT GATE', A + k); break
+print('GATE0', GATE0)
 for nm in ('Group#148', 'Group#148.001'):
     g = bpy.data.objects.get(nm)
     if g:
         base = g.location.copy() if g.parent is None else None
         M0 = g.matrix_world.copy()
-        g.matrix_world = M0; g.keyframe_insert('location', frame=A + 55)
-        g.matrix_world = Matrix.Translation((0, 4.7, 0)) @ M0; g.keyframe_insert('location', frame=A + 105)
+        g.matrix_world = M0; g.keyframe_insert('location', frame=GATE0)
+        g.matrix_world = Matrix.Translation((0, 4.7, 0)) @ M0; g.keyframe_insert('location', frame=GATE0 + 50)
         g.matrix_world = M0
 
 # ---------- reveal shader (Act A) ----------
@@ -161,6 +184,16 @@ Hk = [(1, 0.05), (int(A * 0.14), 0.05), (int(A * 0.86), 8.5 + 0.22 * 52), (A, 8.
 for fr, v in Hk:
     H.outputs[0].default_value = v; H.outputs[0].keyframe_insert('default_value', frame=fr)
 
+CL = N.new('ShaderNodeValue'); CL.name = 'Clay'; CL.label = 'Clay'
+ng.interface.new_socket('Clay', in_out='OUTPUT', socket_type='NodeSocketFloat')
+L.new(CL.outputs[0], go.inputs['Clay'])
+for fr, v in [(1, 1.0), (int(A * 0.55), 1.0), (int(A * 0.92), 0.0)]:
+    CL.outputs[0].default_value = v; CL.outputs[0].keyframe_insert('default_value', frame=fr)
+def clayify(nt, src, grp):
+    cb = nt.nodes.new('ShaderNodeBsdfDiffuse'); cb.inputs['Color'].default_value = (0.80, 0.78, 0.75, 1)
+    cm = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(grp.outputs['Clay'], cm.inputs[0]); nt.links.new(src, cm.inputs[1]); nt.links.new(cb.outputs[0], cm.inputs[2])
+    return cm.outputs[0]
 skip = {'PalmLeaf', 'FanLeaf', 'PalmTrunk', 'AgaveLeaf', 'GrassLeaf', 'Sand', 'buxus', 'bush'}
 n = 0
 for mat in bpy.data.materials:
@@ -171,7 +204,8 @@ for mat in bpy.data.materials:
     src = out.inputs['Surface'].links[0].from_socket
     grp = nt.nodes.new('ShaderNodeGroup'); grp.node_tree = ng
     tr = nt.nodes.new('ShaderNodeBsdfTransparent')
-    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (1.0, 0.62, 0.28, 1); em.inputs['Strength'].default_value = 6
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (1.0, 0.62, 0.28, 1); em.inputs['Strength'].default_value = 3
+    src = clayify(nt, src, grp)
     addE = nt.nodes.new('ShaderNodeMixShader')
     nt.links.new(grp.outputs['Edge'], addE.inputs[0]); nt.links.new(src, addE.inputs[1]); nt.links.new(em.outputs[0], addE.inputs[2])
     mix = nt.nodes.new('ShaderNodeMixShader')
@@ -179,6 +213,13 @@ for mat in bpy.data.materials:
     nt.links.new(mix.outputs[0], out.inputs['Surface'])
     n += 1
 print('REVEAL mats', n)
+for mat in bpy.data.materials:   # plants and ground: clay only, no reveal
+    if not mat.use_nodes or not any(mat.name.startswith(x) for x in skip): continue
+    nt = mat.node_tree
+    out = next((x for x in nt.nodes if x.type == 'OUTPUT_MATERIAL'), None)
+    if not out or not out.inputs['Surface'].links: continue
+    grp = nt.nodes.new('ShaderNodeGroup'); grp.node_tree = ng
+    nt.links.new(clayify(nt, out.inputs['Surface'].links[0].from_socket, grp), out.inputs['Surface'])
 # after Act A, H keeps its last value (everything visible) -> the edge glow is gone since all z << H
 
 # ---------- plants grow in Act A ----------
