@@ -21,12 +21,12 @@ Home, Projects (with a category filter), a page for each project, Studio (bio, c
 
 - Loading screen that draws the 35 logo and the signature while the first images load
 - Hero with a slow crossfade between Dayana's day and dusk renders
-- **From plan to place**: a 450-frame, scroll-scrubbed film of Rashidiya Villa, rendered in Blender at 1080p from her own SketchUp model (geometry, materials and her saved Enscape scene cameras), with colours matched to her renders.
+- **From plan to place**: an 899-frame, scroll-scrubbed film of Rashidiya Villa, rendered in Blender at 1080p from her own SketchUp model (geometry, materials and her saved Enscape scene cameras), with colours matched to her renders.
   - The villa rises out of the site plan as a white model, takes on her materials and lands exactly on the camera of her aerial render V11.
   - It then walks in from the street, through the sliding gate and past her scene 6 spot, and lands exactly on her pool court render V5.
   - At both landings her real render cross-fades in place.
   - Frames are decoded off the main thread around the scroll position and the two nearest frames are blended, so scrubbing stays smooth.
-  - Code: `src/components/VillaFilm.tsx`. Frames: `public/seq/villa/1600`, `/1024` and the phone crop `/p`. Pipeline: `blender/villa-from-sketchup/README.md`.
+  - Code: `src/components/VillaFilm.tsx`. Frames: `public/seq/villa/1440`, `/1024` and the phone crop `/p`. Pipeline: `blender/villa-from-sketchup/README.md`.
 - **Plan to render**: pick a room on the plan and the plan opens into that room's render
 - Day and night switch on every paired view
 - Before and after slider (line drawing against the render)

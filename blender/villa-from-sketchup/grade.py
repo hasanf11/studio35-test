@@ -84,3 +84,22 @@ if __name__ == '__main__':
     if cmd == 'fit': fit(sys.argv[2])
     elif cmd == 'out': export(sys.argv[2], sys.argv[3], *(int(x) for x in sys.argv[4:6]))
     elif cmd == 'test': test(sys.argv[2], sys.argv[3], [int(x) for x in sys.argv[4:]])
+
+
+def export2(full, half, pub, first=1, last=899):
+    """899-frame sequence: odd n = rendered frame (n+1)/2, even n = the in-between frame n/2 + 0.5."""
+    for sub in ('1440', '1024', 'p'):
+        os.makedirs(os.path.join(pub, sub), exist_ok=True)
+    for n in range(first, last + 1):
+        src = os.path.join(full, f'f{(n + 1) // 2:04d}.png') if n % 2 else os.path.join(half, f'h{n // 2:04d}.png')
+        im = to_im(apply(np.asarray(Image.open(src).convert('RGB'), np.float32) / 255))
+        name = f'f{n:03d}.webp'
+        im.resize((1440, 810), Image.LANCZOS).save(os.path.join(pub, '1440', name), 'WEBP', quality=54, method=5)
+        im.resize((1024, 576), Image.LANCZOS).save(os.path.join(pub, '1024', name), 'WEBP', quality=60, method=5)
+        if n % 2:   # phones: the 450 rendered frames
+            im.crop((600, 0, 1320, 1080)).save(os.path.join(pub, 'p', name), 'WEBP', quality=56, method=5)
+        if n % 100 == 0: print('exported', n, flush=True)
+
+
+if __name__ == '__main__' and sys.argv[1] == 'out2':
+    export2(sys.argv[2], sys.argv[3], sys.argv[4], *(int(x) for x in sys.argv[5:7]))

@@ -17,17 +17,17 @@ import { useLang, type Txt } from '../i18n'
   the exact position are blended, so the motion stays continuous at any scroll speed.
 */
 
-const FRAMES = 450
-const ACT_A = 150
+const FRAMES = 899 // 450 rendered frames plus an in-between frame for every pair
+const ACT_A = 299
 const V11 = 'exterior-day/v11'
 const V5 = 'exterior-day/v5'
 
-// scroll progress -> what is on screen
+// scroll progress -> what is on screen (act A ends on frame 299, act B runs 300..899)
 const T = {
-  aEnd: 0.3, // act A frames 1..150
+  aEnd: 0.3, // act A
   in11: [0.315, 0.355], // her V11 fades in
   out11: [0.395, 0.43], // and back out to the same Blender view
-  bStart: 0.43, // act B frames 151..450
+  bStart: 0.43, // act B
   bEnd: 0.93,
   in5: [0.935, 0.97], // her V5 fades in and stays
 }
@@ -62,9 +62,9 @@ function timeline(p: number) {
 function pickSet() {
   const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)
   const save = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-  if (w / h < 0.66) return { dir: '/seq/villa/p', cache: 16, stride: 2 }
-  if (save || w * dpr < 1300) return { dir: '/seq/villa/1024', cache: 22, stride: save ? 2 : 1 }
-  return { dir: '/seq/villa/1600', cache: 26, stride: 1 }
+  if (w / h < 0.66) return { dir: '/seq/villa/p', cache: 24, stride: 2 }
+  if (save || w * dpr < 1300) return { dir: '/seq/villa/1024', cache: 36, stride: save ? 2 : 1 }
+  return { dir: '/seq/villa/1440', cache: 40, stride: 1 }
 }
 
 type Pic = ImageBitmap | HTMLImageElement
@@ -83,8 +83,16 @@ export default function VillaFilm() {
     const ctx = cv.getContext('2d', { alpha: false })!
     const set = pickSet()
     const has = (i: number) => i >= 1 && i <= FRAMES && ((i - 1) % set.stride === 0 || i === ACT_A || i === FRAMES)
-    const below = (f: number) => { let i = Math.floor(f); while (i > 1 && !has(i)) i--; return Math.max(i, 1) }
-    const above = (f: number) => { let i = Math.ceil(f); while (i < FRAMES && !has(i)) i++; return Math.min(i, FRAMES) }
+    // nearest frames either side that are decoded (or, failing that, that exist), so motion stays
+    // continuous while the in-between frames are still arriving
+    const below = (f: number) => {
+      for (let i = Math.floor(f); i >= Math.max(1, Math.floor(f) - 12); i--) if (bitmaps.has(i)) return i
+      let i = Math.floor(f); while (i > 1 && !has(i)) i--; return Math.max(i, 1)
+    }
+    const above = (f: number) => {
+      for (let i = Math.ceil(f); i <= Math.min(FRAMES, Math.ceil(f) + 12); i++) if (bitmaps.has(i)) return i
+      let i = Math.ceil(f); while (i < FRAMES && !has(i)) i++; return Math.min(i, FRAMES)
+    }
     const blobs: (Blob | null)[] = new Array(FRAMES + 1).fill(null)
     const bitmaps = new Map<number, ImageBitmap>()
     const decoding = new Set<number>()
@@ -92,6 +100,7 @@ export default function VillaFilm() {
     const ac = new AbortController()
     let disposed = false, started = false, visible = false
     let progress = 0, shown = 0, raf = 0, last = 0, drawn = '', dir = 1, stepNow = -1, hersNow = false
+    let fDisp = 1, lastScroll = 0
 
     const fit = () => {
       const r = cv.getBoundingClientRect()
@@ -153,8 +162,18 @@ export default function VillaFilm() {
       const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / 55)
       shown += (progress - shown) * k
       if (Math.abs(progress - shown) < 0.00005) shown = progress
-      const { f, v11, v5 } = timeline(shown)
-      const f0 = below(f), f1 = above(f), a = f1 > f0 ? (f - f0) / (f1 - f0) : 0
+      const { f: fT, v11, v5 } = timeline(shown)
+      // while moving, follow the exact position and blend the two nearest frames; once the reader
+      // stops, settle on the nearest whole frame so a still picture is never a double exposure
+      const moving = shown !== progress || now - lastScroll < 140
+      const fSnap = below(fT + 0.5 * (above(fT) - below(fT)))
+      const goal = moving ? fT : fSnap
+      fDisp = moving ? fT : fDisp + (goal - fDisp) * (1 - Math.exp(-dt / 70))
+      if (!moving && Math.abs(fDisp - goal) < 0.01) fDisp = goal
+      const f = fDisp
+      const f0 = below(f), f1 = above(f)
+      const raw = f1 > f0 ? (f - f0) / (f1 - f0) : 0
+      const a = clamp((raw - 0.15) / 0.7)   // shorter overlap: less ghosting, still no hard steps
       const b0 = bitmaps.get(f0), b1 = bitmaps.get(f1)
       let key: string
       if (b0 && b1 && a > 0.02) key = `${f0}+${f1}:${a.toFixed(2)}`
@@ -176,7 +195,7 @@ export default function VillaFilm() {
       if (h !== hersNow) { hersNow = h; setHers(h) }
       if (bar.current) bar.current.style.transform = `scaleX(${shown})`
       pump()
-      if (shown !== progress) raf = requestAnimationFrame(draw)
+      if (shown !== progress || Math.abs(fDisp - fSnap) > 0.001 || now - lastScroll < 160) raf = requestAnimationFrame(draw)
       else last = 0
     }
     function kick() { if (!raf && visible) raf = requestAnimationFrame(draw) }
@@ -204,9 +223,9 @@ export default function VillaFilm() {
     const order: number[] = []
     const seen = new Set<number>()
     const add = (j: number) => { if (has(j) && !seen.has(j)) { seen.add(j); order.push(j) } }
-    for (let j = 1; j <= 24; j++) add(j)
+    for (let j = 1; j <= 24; j += 2) add(j)
     for (const j of [ACT_A - 2, ACT_A - 1, ACT_A, ACT_A + 1, FRAMES - 1, FRAMES]) add(j)
-    for (const s of [16, 8, 4, 2, 1]) for (let i = 1; i <= FRAMES; i += s) add(i)
+    for (const s of [32, 16, 8, 4, 2, 1]) for (let i = 1; i <= FRAMES; i += s) add(i)
     const start = async () => {
       if (started) return
       started = true
@@ -235,6 +254,7 @@ export default function VillaFilm() {
       trigger: section.current!, start: 'top top', end: 'bottom bottom',
       onUpdate: (self) => {
         dir = self.progress >= progress ? 1 : -1
+        lastScroll = performance.now()
         progress = self.progress
         const s = STEPS.reduce((acc, x, i) => (progress >= x.at ? i : acc), 0)
         if (s !== stepNow) { stepNow = s; setStep(s) }
@@ -259,7 +279,7 @@ export default function VillaFilm() {
   }, [])
 
   return (
-    <section ref={section} className="relative h-[1100svh] bg-[#d8d2c8]" aria-label={lang === 'ar' ? 'من المخطط إلى المكان' : 'From plan to place'}>
+    <section ref={section} className="relative h-[1300svh] bg-[#d8d2c8]" aria-label={lang === 'ar' ? 'من المخطط إلى المكان' : 'From plan to place'}>
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden />
         <div className={clsx('pointer-events-none absolute inset-0 grid place-items-center bg-[#d8d2c8] text-sm text-[#3b3a36]/70 transition-opacity duration-700', ready ? 'opacity-0' : 'opacity-100')}>

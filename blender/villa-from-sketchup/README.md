@@ -12,8 +12,8 @@ The scroll film in the "From plan to place" section is rendered in Blender 5.3 (
 5. Look pass, matched to her renders V11 and V5:
    - `B -b villa_anim.blend --python lookdev.py -- t1f.json villa_anim2.blend`
    - then `fix3.py` to `fix7.py` on `villa_anim2.blend`, in order. They cover the glass, the floor, the sky grade, the warm sky light, the white model and the water, the palm trunk, and the ground extent.
-6. `B -b villa_anim2.blend --python prevhq.py -- out/f%04d.png 1920 1080 64 1 1 450` renders the frames at about 4–10 s each on an RTX 4050 laptop GPU.
-7. `python grade.py out out ../../public/seq/villa` applies a light contrast grade and writes three sets:
-   - `1600`: desktop
+6. Render the frames with `B -b villa_anim2.blend --python prevhq.py -- out/f%04d.png 1920 1080 64 1 1 450`. Then render the in-between frame of every pair (frames 1.5 to 449.5) with `prevhalf.py`, using the same arguments, to `half/h%04d.png`. Each frame takes about 4–10 s on an RTX 4050 laptop GPU.
+7. `python grade.py out2 out half ../../public/seq/villa` applies a light contrast grade and interleaves the two renders into 899 frames. It writes three sets:
+   - `1440`: desktop
    - `1024`: small screens and data saver
-   - `p`: a 720×1080 portrait crop with every other frame, for phones
+   - `p`: a 720×1080 portrait crop of the 450 main frames, for phones
