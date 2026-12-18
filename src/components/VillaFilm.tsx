@@ -14,8 +14,8 @@ import { useLang, type Txt } from '../i18n'
 
   Playback: every frame is fetched once as a compressed blob, and only the frames around the playhead
   are decoded (off the main thread, with createImageBitmap). The playhead glides after the scroll at
-  no more than film speed, only ever blends two neighbouring frames, and waits rather than skips
-  if a frame is not decoded yet; when the reader stops it settles on one whole frame.
+  no more than film speed and always shows one whole frame (no blending, so nothing ever looks
+  doubled); it waits rather than skips if a frame is not decoded yet.
 */
 
 const FRAMES = 899 // 450 rendered frames plus an in-between frame for every pair
@@ -91,7 +91,6 @@ export default function VillaFilm() {
     const ac = new AbortController()
     let disposed = false, started = false, visible = false
     let progress = 0, shown = 0, raf = 0, last = 0, drawn = '', dir = 1, stepNow = -1, hersNow = false
-    let lastScroll = 0
 
     const fit = () => {
       const r = cv.getBoundingClientRect()
@@ -153,7 +152,7 @@ export default function VillaFilm() {
     const lo = (f: number) => { let i = Math.floor(f + 1e-6); while (i > 1 && !has(i)) i--; return Math.max(1, i) }
     const hi = (f: number) => { let i = Math.ceil(f - 1e-6); while (i < FRAMES && !has(i)) i++; return Math.min(FRAMES, i) }
     const nearest = (f: number) => { const a = lo(f), b = hi(f); return f - a <= b - f ? a : b }
-    let pos = 1
+    let pos = 1, cur = 0
     const VMAX = 1.6 * set.stride // frames per 60 Hz tick: a fast scroll plays at up to ~100 fps of film
 
     const draw = (now: number) => {
@@ -161,54 +160,42 @@ export default function VillaFilm() {
       const dt = last ? Math.min(now - last, 50) : 16.7
       last = now
       const rm = reducedMotion()
-      shown += (progress - shown) * (rm ? 1 : 1 - Math.exp(-dt / 90))
+      shown += (progress - shown) * (rm ? 1 : 1 - Math.exp(-dt / 70))
       if (Math.abs(progress - shown) < 0.00005) shown = progress
-      const { f: fT, v11, v5 } = timeline(shown)
-      const settling = shown === progress && now - lastScroll > 160
-      // once the reader stops, aim at a whole frame so the still picture is a single clean frame
-      const target = settling ? nearest(fT) : fT
+      const { f: target, v11, v5 } = timeline(shown)
       // a jump from far away (a link, a reload part-way down): cut straight there
       if (Math.abs(target - pos) > 400) pos = target
       let step = target - pos
-      // far behind a fast scroll: catch up faster (whole frames, like fast-forward), never a cut
-      const vmax = rm ? 1e9 : Math.min(8, Math.max(VMAX, Math.abs(target - pos) * 0.05)) * dt / 16.7
+      // far behind a fast scroll: catch up faster (like fast-forward), never a cut
+      const vmax = rm ? 1e9 : Math.min(8, Math.max(VMAX, Math.abs(step) * 0.05)) * dt / 16.7
       if (Math.abs(step) > vmax) step = Math.sign(step) * vmax
       else if (!rm) step *= 1 - Math.exp(-dt / 60) // ease into the target
       let next = pos + step
-      if (Math.abs(target - next) < 0.02) next = target
-      // never step onto a frame that is not decoded yet: wait at the last good one instead
-      const edge = step >= 0 ? hi(next) : lo(next)
-      if (!bitmaps.has(edge) && Math.abs(next - pos) > 0) {
-        const safe = step >= 0 ? lo(next) : hi(next)
-        next = bitmaps.has(safe) ? safe : pos
-      }
+      if (Math.abs(target - next) < 0.01) next = target
+      // never run ahead of the decoded frames: wait instead of skipping
+      if (next !== pos && !bitmaps.has(nearest(next))) next = pos
       pos = next
-      const f0 = lo(pos), f1 = hi(pos)
-      const a = f1 > f0 ? (pos - f0) / (f1 - f0) : 0
-      const b0 = bitmaps.get(f0), b1 = bitmaps.get(f1)
-      let key: string
-      if (b0 && b1 && a > 0.01 && a < 0.99) key = `${f0}+${f1}:${a.toFixed(2)}`
-      else if (b0 && (a <= 0.5 || !b1)) key = `${f0}`
-      else if (b1) key = `${f1}`
-      else { const n = nearestDecoded(pos); key = n ? `n${n}` : '' }
-      if (key) {
-        key += `|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}x${cv.height}`
+      // always one whole frame, like video: no blending, so nothing ever looks doubled. The frame
+      // only changes once the playhead is clearly past the half-way point (no flicker at rest).
+      const cand = nearest(pos)
+      if (!cur || (cand !== cur && bitmaps.has(cand) && Math.abs(pos - cur) > 0.55 * set.stride)) cur = cand
+      let pic = bitmaps.get(cur)
+      if (!pic) { const n = nearestDecoded(pos); if (n) { cur = n; pic = bitmaps.get(n) } }
+      if (pic) {
+        const key = `${cur}|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}x${cv.height}`
         if (key !== drawn) {
-          if (key.includes('+')) { cover(b0!, 1); cover(b1!, a) }
-          else if (key.startsWith('n')) cover(bitmaps.get(nearestDecoded(pos))!, 1)
-          else cover(bitmaps.get(+key.split('|')[0])!, 1)
+          cover(pic, 1)
           if (v11 > 0.002 && renders[V11]) cover(renders[V11]!, v11)
           if (v5 > 0.002 && renders[V5]) cover(renders[V5]!, v5)
           drawn = key
         }
       }
-      if (import.meta.env.DEV) (window as unknown as { __vf: unknown }).__vf = { pos, fT, key, decoded: bitmaps.size, t: now }
+      if (import.meta.env.DEV) (window as unknown as { __vf: unknown }).__vf = { pos, fT: target, cur, decoded: bitmaps.size, t: now }
       const h = v11 > 0.5 || v5 > 0.5
       if (h !== hersNow) { hersNow = h; setHers(h) }
       if (bar.current) bar.current.style.transform = `scaleX(${shown})`
       pump()
-      const done = shown === progress && pos === nearest(fT) && now - lastScroll > 160
-      if (!done) raf = requestAnimationFrame(draw)
+      if (shown !== progress || pos !== target) raf = requestAnimationFrame(draw)
       else last = 0
     }
     function kick() { if (!raf && visible) raf = requestAnimationFrame(draw) }
@@ -267,7 +254,6 @@ export default function VillaFilm() {
       trigger: section.current!, start: 'top top', end: 'bottom bottom',
       onUpdate: (self) => {
         dir = self.progress >= progress ? 1 : -1
-        lastScroll = performance.now()
         progress = self.progress
         const s = STEPS.reduce((acc, x, i) => (progress >= x.at ? i : acc), 0)
         if (s !== stepNow) { stepNow = s; setStep(s) }
