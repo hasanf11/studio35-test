@@ -21,7 +21,7 @@ Home, Projects (with a category filter), a page for each project, Studio (bio, c
 
 - Loading screen that draws the 35 logo and the signature while the first images load
 - Hero with a slow crossfade between Dayana's day and dusk renders
-- **Plan to building**: a scroll scene built from her real Rashidiya Villa CAD plan. The plan draws itself, then the walls rise, materials come in, and it ends on the real render, day and then night (`src/components/PlanToBuilding.tsx`, data in `public/data/plan.json`)
+- **From plan to place**: a scroll-scrubbed film of Rashidiya Villa rendered in Blender from her own SketchUp model (geometry, materials and her saved Enscape scene cameras). The villa rises out of the site plan and lands exactly on the camera of her aerial render V11, then walks in from the street through the gate and lands exactly on her pool court render V5; at both landings her real render cross-fades in place (`src/components/VillaFilm.tsx`, frames in `public/seq/villa/1280` and `/768`, scripts in `blender/villa-from-sketchup/`)
 - **Plan to render**: pick a room on the plan and the plan opens into that room's render
 - Day and night switch on every paired view
 - Before and after slider (line drawing against the render)
