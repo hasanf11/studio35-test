@@ -12,9 +12,10 @@ import { useLang, type Txt } from '../i18n'
   through the gate and the court, and lands on the exact camera of her pool court render V5. At both
   landings her real render is cross-faded in on the same canvas with the same crop.
 
-  Playback: every frame is fetched once as a compressed blob, and only the frames around the scroll
-  position are decoded (off the main thread, with createImageBitmap). The two frames either side of
-  the exact position are blended, so the motion stays continuous at any scroll speed.
+  Playback: every frame is fetched once as a compressed blob, and only the frames around the playhead
+  are decoded (off the main thread, with createImageBitmap). The playhead glides after the scroll at
+  no more than film speed, only ever blends two neighbouring frames, and waits rather than skips
+  if a frame is not decoded yet; when the reader stops it settles on one whole frame.
 */
 
 const FRAMES = 899 // 450 rendered frames plus an in-between frame for every pair
@@ -62,9 +63,9 @@ function timeline(p: number) {
 function pickSet() {
   const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)
   const save = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-  if (w / h < 0.66) return { dir: '/seq/villa/p', cache: 24, stride: 2 }
-  if (save || w * dpr < 1300) return { dir: '/seq/villa/1024', cache: 36, stride: save ? 2 : 1 }
-  return { dir: '/seq/villa/1440', cache: 40, stride: 1 }
+  if (w / h < 0.66) return { dir: '/seq/villa/p', cache: 40, stride: 2 }
+  if (save || w * dpr < 1300) return { dir: '/seq/villa/1024', cache: 64, stride: save ? 2 : 1 }
+  return { dir: '/seq/villa/1440', cache: 64, stride: 1 }
 }
 
 type Pic = ImageBitmap | HTMLImageElement
@@ -83,16 +84,6 @@ export default function VillaFilm() {
     const ctx = cv.getContext('2d', { alpha: false })!
     const set = pickSet()
     const has = (i: number) => i >= 1 && i <= FRAMES && ((i - 1) % set.stride === 0 || i === ACT_A || i === FRAMES)
-    // nearest frames either side that are decoded (or, failing that, that exist), so motion stays
-    // continuous while the in-between frames are still arriving
-    const below = (f: number) => {
-      for (let i = Math.floor(f); i >= Math.max(1, Math.floor(f) - 12); i--) if (bitmaps.has(i)) return i
-      let i = Math.floor(f); while (i > 1 && !has(i)) i--; return Math.max(i, 1)
-    }
-    const above = (f: number) => {
-      for (let i = Math.ceil(f); i <= Math.min(FRAMES, Math.ceil(f) + 12); i++) if (bitmaps.has(i)) return i
-      let i = Math.ceil(f); while (i < FRAMES && !has(i)) i++; return Math.min(i, FRAMES)
-    }
     const blobs: (Blob | null)[] = new Array(FRAMES + 1).fill(null)
     const bitmaps = new Map<number, ImageBitmap>()
     const decoding = new Set<number>()
@@ -100,7 +91,7 @@ export default function VillaFilm() {
     const ac = new AbortController()
     let disposed = false, started = false, visible = false
     let progress = 0, shown = 0, raf = 0, last = 0, drawn = '', dir = 1, stepNow = -1, hersNow = false
-    let fDisp = 1, lastScroll = 0
+    let lastScroll = 0
 
     const fit = () => {
       const r = cv.getBoundingClientRect()
@@ -121,7 +112,7 @@ export default function VillaFilm() {
     }
 
     // ---- decode window: keep the frames around the playhead as ImageBitmaps ----
-    const centre = () => timeline(shown).f
+    const centre = () => pos
     const decode = (i: number) => {
       const b = blobs[i]
       if (!b || bitmaps.has(i) || decoding.has(i) || disposed) return
@@ -135,17 +126,20 @@ export default function VillaFilm() {
     const evict = () => {
       if (bitmaps.size <= set.cache) return
       const c = centre()
-      const far = [...bitmaps.keys()].sort((a, b) => Math.abs(b - c) - Math.abs(a - c))
+      // drop what is furthest away, counting frames behind the direction of travel as further
+      const cost = (k: number) => (k - c) * dir >= 0 ? Math.abs(k - c) : Math.abs(k - c) * 3
+      const far = [...bitmaps.keys()].sort((a, b) => cost(b) - cost(a))
       for (const k of far.slice(0, bitmaps.size - set.cache)) { bitmaps.get(k)!.close(); bitmaps.delete(k) }
     }
     const pump = () => {
-      if (disposed || decoding.size >= 3) return
+      if (disposed || decoding.size >= 4) return
       const c = Math.round(centre())
-      // nearest first, leaning in the direction of travel
-      for (let d = 0; d < set.cache * 0.8 * set.stride && decoding.size < 3; d++) {
-        for (const k of dir > 0 ? [c + d, c - d] : [c - d, c + d]) {
-          if (has(k) && blobs[k] && !bitmaps.has(k)) decode(k)
-        }
+      // the frames just ahead first, then a few behind; most of the window lies ahead
+      const ahead = Math.round(set.cache * 0.75) * set.stride, behind = Math.round(set.cache * 0.25) * set.stride
+      for (let d = 0; d <= ahead && decoding.size < 4; d++) {
+        const k = c + dir * d
+        if (has(k) && blobs[k] && !bitmaps.has(k)) decode(k)
+        if (d <= behind) { const m = c - dir * d; if (has(m) && blobs[m] && !bitmaps.has(m)) decode(m) }
       }
     }
     const nearestDecoded = (f: number) => {
@@ -154,48 +148,67 @@ export default function VillaFilm() {
       return best
     }
 
+    // ---- playhead: a frame position that glides after the scroll, never faster than the frames
+    //      can be decoded, and never shows two frames that are not neighbours ----
+    const lo = (f: number) => { let i = Math.floor(f + 1e-6); while (i > 1 && !has(i)) i--; return Math.max(1, i) }
+    const hi = (f: number) => { let i = Math.ceil(f - 1e-6); while (i < FRAMES && !has(i)) i++; return Math.min(FRAMES, i) }
+    const nearest = (f: number) => { const a = lo(f), b = hi(f); return f - a <= b - f ? a : b }
+    let pos = 1
+    const VMAX = 1.6 * set.stride // frames per 60 Hz tick: a fast scroll plays at up to ~100 fps of film
+
     const draw = (now: number) => {
       raf = 0
-      const dt = last ? Math.min(now - last, 100) : 16
+      const dt = last ? Math.min(now - last, 50) : 16.7
       last = now
-      // light, frame-rate independent catch-up on top of the smooth scroll
-      const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / 55)
-      shown += (progress - shown) * k
+      const rm = reducedMotion()
+      shown += (progress - shown) * (rm ? 1 : 1 - Math.exp(-dt / 90))
       if (Math.abs(progress - shown) < 0.00005) shown = progress
       const { f: fT, v11, v5 } = timeline(shown)
-      // while moving, follow the exact position and blend the two nearest frames; once the reader
-      // stops, settle on the nearest whole frame so a still picture is never a double exposure
-      const moving = shown !== progress || now - lastScroll < 140
-      const fSnap = below(fT + 0.5 * (above(fT) - below(fT)))
-      const goal = moving ? fT : fSnap
-      fDisp = moving ? fT : fDisp + (goal - fDisp) * (1 - Math.exp(-dt / 70))
-      if (!moving && Math.abs(fDisp - goal) < 0.01) fDisp = goal
-      const f = fDisp
-      const f0 = below(f), f1 = above(f)
-      const raw = f1 > f0 ? (f - f0) / (f1 - f0) : 0
-      const a = clamp((raw - 0.15) / 0.7)   // shorter overlap: less ghosting, still no hard steps
+      const settling = shown === progress && now - lastScroll > 160
+      // once the reader stops, aim at a whole frame so the still picture is a single clean frame
+      const target = settling ? nearest(fT) : fT
+      // a jump from far away (a link, a reload part-way down): cut straight there
+      if (Math.abs(target - pos) > 400) pos = target
+      let step = target - pos
+      // far behind a fast scroll: catch up faster (whole frames, like fast-forward), never a cut
+      const vmax = rm ? 1e9 : Math.min(8, Math.max(VMAX, Math.abs(target - pos) * 0.05)) * dt / 16.7
+      if (Math.abs(step) > vmax) step = Math.sign(step) * vmax
+      else if (!rm) step *= 1 - Math.exp(-dt / 60) // ease into the target
+      let next = pos + step
+      if (Math.abs(target - next) < 0.02) next = target
+      // never step onto a frame that is not decoded yet: wait at the last good one instead
+      const edge = step >= 0 ? hi(next) : lo(next)
+      if (!bitmaps.has(edge) && Math.abs(next - pos) > 0) {
+        const safe = step >= 0 ? lo(next) : hi(next)
+        next = bitmaps.has(safe) ? safe : pos
+      }
+      pos = next
+      const f0 = lo(pos), f1 = hi(pos)
+      const a = f1 > f0 ? (pos - f0) / (f1 - f0) : 0
       const b0 = bitmaps.get(f0), b1 = bitmaps.get(f1)
       let key: string
-      if (b0 && b1 && a > 0.02) key = `${f0}+${f1}:${a.toFixed(2)}`
-      else if (b0 || b1) key = `${b0 ? f0 : f1}`
-      else key = `n${nearestDecoded(f)}`
-      key += `|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}x${cv.height}`
-      if (key !== drawn) {
-        let ok = true
-        if (b0 && b1 && a > 0.02) { cover(b0, 1); cover(b1, a) }
-        else if (b0 || b1) cover((b0 || b1)!, 1)
-        else { const n = nearestDecoded(f); if (n) cover(bitmaps.get(n)!, 1); else ok = false }
-        if (ok) {
-          drawn = key
+      if (b0 && b1 && a > 0.01 && a < 0.99) key = `${f0}+${f1}:${a.toFixed(2)}`
+      else if (b0 && (a <= 0.5 || !b1)) key = `${f0}`
+      else if (b1) key = `${f1}`
+      else { const n = nearestDecoded(pos); key = n ? `n${n}` : '' }
+      if (key) {
+        key += `|${v11.toFixed(3)}|${v5.toFixed(3)}|${cv.width}x${cv.height}`
+        if (key !== drawn) {
+          if (key.includes('+')) { cover(b0!, 1); cover(b1!, a) }
+          else if (key.startsWith('n')) cover(bitmaps.get(nearestDecoded(pos))!, 1)
+          else cover(bitmaps.get(+key.split('|')[0])!, 1)
           if (v11 > 0.002 && renders[V11]) cover(renders[V11]!, v11)
           if (v5 > 0.002 && renders[V5]) cover(renders[V5]!, v5)
+          drawn = key
         }
       }
+      if (import.meta.env.DEV) (window as unknown as { __vf: unknown }).__vf = { pos, fT, key, decoded: bitmaps.size, t: now }
       const h = v11 > 0.5 || v5 > 0.5
       if (h !== hersNow) { hersNow = h; setHers(h) }
       if (bar.current) bar.current.style.transform = `scaleX(${shown})`
       pump()
-      if (shown !== progress || Math.abs(fDisp - fSnap) > 0.001 || now - lastScroll < 160) raf = requestAnimationFrame(draw)
+      const done = shown === progress && pos === nearest(fT) && now - lastScroll > 160
+      if (!done) raf = requestAnimationFrame(draw)
       else last = 0
     }
     function kick() { if (!raf && visible) raf = requestAnimationFrame(draw) }
@@ -236,7 +249,7 @@ export default function VillaFilm() {
           // frames near the playhead jump the queue once the reader is inside the section
           const c = Math.round(centre())
           let pickI = -1
-          if (visible) for (let d = 0; d < 12 * set.stride && pickI < 0; d++) for (const j of [c + d, c - d]) if (has(j) && !blobs[j] && order.indexOf(j) >= n) { pickI = j; break }
+          if (visible) for (let d = 0; d < 48 * set.stride && pickI < 0; d++) for (const j of [c + dir * d]) if (has(j) && !blobs[j] && order.indexOf(j) >= n) { pickI = j; break }
           if (pickI > 0) { order.splice(order.indexOf(pickI), 1); order.splice(n, 0, pickI) }
           await fetchFrame(order[n++])
         }
