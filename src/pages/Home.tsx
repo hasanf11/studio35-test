@@ -15,7 +15,7 @@ import { useTheme } from '../theme'
 import { SITE } from '../site'
 import { usePageMeta } from '../lib/meta'
 
-const VillaFilm = lazy(() => import('../components/VillaFilm'))
+const PlanToBuilding = lazy(() => import('../components/PlanToBuilding'))
 const Globe = lazy(() => import('../components/Globe'))
 
 const STRIP = ['exterior-day/v6', 'living/v3', 'kitchen/v2', 'exterior-night/n8', 'master/v2', 'gym/enscape-2026-07-16-21-12-08', 'exterior-day/v1', 'bedroom-2/bed02', 'exterior-night/n3', 'living/v7']
@@ -58,9 +58,9 @@ export default function Home({ ready }: { ready: boolean }) {
         <div className="mt-8 flex items-center gap-3 text-xs text-ink-3"><Sample /> {lang === 'ar' ? 'أرقام تقريبية إلى أن تؤكدها دايانا.' : 'Figures shown until Dayana confirms hers.'}</div>
       </section>
 
-      {/* signature: plan to place, rendered in Blender from her SketchUp model */}
+      {/* signature: plan to building */}
       <Suspense fallback={<div className="h-[100svh]" />}>
-        <VillaFilm />
+        <PlanToBuilding />
       </Suspense>
 
       {/* selected projects */}
